@@ -10,7 +10,7 @@ import StatusNotice from '../components/StatusNotice';
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function LoginPage() {
-  const { login, isAuthenticated, sessionMessage, clearSessionMessage } = useAuth();
+  const { login, isAuthenticated, user, sessionMessage, clearSessionMessage } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,13 +21,14 @@ function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const registrationNotice = location.state?.registeredMessage || '';
-  const redirectPath = location.state?.from?.pathname || '/dashboard';
+  const requestedPath = location.state?.from?.pathname;
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/dashboard', { replace: true });
+      const home = user?.role === 'doctor' ? '/doctor' : '/dashboard';
+      navigate(home, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, user, navigate]);
 
   function validate() {
     const errors = {};
@@ -58,8 +59,14 @@ function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login({ email: email.trim().toLowerCase(), password });
-      navigate(redirectPath, { replace: true });
+      const data = await login({ email: email.trim().toLowerCase(), password });
+      const role = data?.user?.role || 'patient';
+      const defaultPath = role === 'doctor' ? '/doctor' : '/dashboard';
+      const canUseRequested =
+        requestedPath &&
+        ((role === 'doctor' && requestedPath.startsWith('/doctor')) ||
+          (role !== 'doctor' && !requestedPath.startsWith('/doctor')));
+      navigate(canUseRequested ? requestedPath : defaultPath, { replace: true });
     } catch (error) {
       const responseErrors = error.response?.data?.errors;
       if (responseErrors && typeof responseErrors === 'object') {
@@ -71,9 +78,9 @@ function LoginPage() {
     }
   }
 
-  function handleFillDemo() {
-    setEmail('demo@sweety.example');
-    setPassword('SweetyDemo@123');
+  function handleFillDemo(demoEmail, demoPassword) {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
     setFieldErrors({});
     setApiError('');
   }
@@ -158,25 +165,37 @@ function LoginPage() {
 
         <section
           aria-label="Demonstration account credentials"
-          className="rounded-xl border border-ink/10 bg-secondary/60 p-4 text-xs text-ink/80"
+          className="space-y-3 rounded-xl border border-ink/10 bg-secondary/60 p-4 text-xs text-ink/80"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold text-primary">Demonstration credentials (local only)</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 p-2.5">
             <div>
-              <p className="font-semibold text-primary">Demonstration credentials</p>
-              <p className="mt-1">
-                Email: <span className="font-medium text-ink">demo@sweety.example</span>
-              </p>
-              <p>
-                Password: <span className="font-medium text-ink">SweetyDemo@123</span>
-              </p>
+              <p className="font-medium text-ink">Patient: demo@sweety.example</p>
+              <p className="text-ink/65">Password: SweetyDemo@123</p>
             </div>
-            <Button variant="outline" size="sm" onClick={handleFillDemo}>
-              Use demo
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleFillDemo('demo@sweety.example', 'SweetyDemo@123')}
+            >
+              Use patient
             </Button>
           </div>
-          <p className="mt-2 text-[11px] text-ink/60">
-            For local testing only. Refreshing the browser requires signing in again because
-            tokens are kept in memory only.
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/80 p-2.5">
+            <div>
+              <p className="font-medium text-ink">Doctor: doctor@sweety.example</p>
+              <p className="text-ink/65">Password: SweetyDoctor@123</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleFillDemo('doctor@sweety.example', 'SweetyDoctor@123')}
+            >
+              Use doctor
+            </Button>
+          </div>
+          <p className="text-[11px] text-ink/60">
+            Tokens are held in memory only. Refreshing the browser requires signing in again.
           </p>
         </section>
       </div>

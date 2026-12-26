@@ -17,6 +17,10 @@ function validateRegisterInput(body) {
   const input = isPlainObject(body) ? body : {};
   const errors = {};
 
+  if (Object.prototype.hasOwnProperty.call(input, 'role')) {
+    errors.role = 'Role cannot be set during registration.';
+  }
+
   let name = '';
   if (typeof input.name !== 'string') {
     errors.name = 'Please enter your name.';

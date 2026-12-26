@@ -1,15 +1,31 @@
 import { NavLink } from 'react-router-dom';
-import { BarChart3, ClipboardList, Droplet, LayoutDashboard, LogOut, X } from 'lucide-react';
+import {
+  BarChart3,
+  BellRing,
+  ClipboardList,
+  Droplet,
+  LayoutDashboard,
+  LogOut,
+  Users,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-const NAV_ITEMS = [
+const PATIENT_NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/readings', label: 'Readings', icon: ClipboardList },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/reminders', label: 'Reminders', icon: BellRing },
+];
+
+const DOCTOR_NAV_ITEMS = [
+  { to: '/doctor', label: 'Assigned Patients', icon: Users },
 ];
 
 function SidebarContent({ onNavigate, onCloseMobile }) {
   const { user, logout } = useAuth();
+  const isDoctor = user?.role === 'doctor';
+  const navItems = isDoctor ? DOCTOR_NAV_ITEMS : PATIENT_NAV_ITEMS;
 
   return (
     <div className="flex h-full flex-col bg-white">
@@ -23,7 +39,9 @@ function SidebarContent({ onNavigate, onCloseMobile }) {
           </div>
           <div>
             <p className="text-base font-semibold leading-tight text-ink">Sweety</p>
-            <p className="text-[11px] text-ink/60">Blood Glucose Tracker</p>
+            <p className="text-[11px] text-ink/60">
+              {isDoctor ? 'Doctor Portal' : 'Blood Glucose Tracker'}
+            </p>
           </div>
         </div>
         {onCloseMobile && (
@@ -39,7 +57,7 @@ function SidebarContent({ onNavigate, onCloseMobile }) {
       </div>
 
       <nav aria-label="Main navigation" className="flex-1 space-y-1 px-3 py-4">
-        {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+        {navItems.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -60,8 +78,13 @@ function SidebarContent({ onNavigate, onCloseMobile }) {
 
       <div className="border-t border-ink/10 p-4">
         <div className="mb-3 rounded-lg bg-background px-3 py-2.5">
-          <p className="truncate text-sm font-medium text-ink">{user?.name}</p>
-          <p className="truncate text-xs text-ink/60">{user?.email}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-sm font-medium text-ink">{user?.name}</p>
+            <span className="shrink-0 rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+              {isDoctor ? 'Doctor' : 'Patient'}
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-xs text-ink/60">{user?.email}</p>
         </div>
         <button
           type="button"

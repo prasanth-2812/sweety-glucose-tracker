@@ -30,10 +30,11 @@ async function registerUser({ name, email, password }) {
   const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
 
   try {
+    // Public registration always creates patient accounts.
     const result = await db.query(
-      `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
-       RETURNING id, name, email`,
+      `INSERT INTO users (name, email, password_hash, role)
+       VALUES ($1, $2, $3, 'patient')
+       RETURNING id, name, email, role`,
       [name, email, passwordHash]
     );
 
@@ -42,6 +43,7 @@ async function registerUser({ name, email, password }) {
       id: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
     };
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'uq_users_email') {
@@ -53,7 +55,7 @@ async function registerUser({ name, email, password }) {
 
 async function loginUser({ email, password }) {
   const result = await db.query(
-    `SELECT id, name, email, password_hash
+    `SELECT id, name, email, role, password_hash
      FROM users
      WHERE email = $1`,
     [email]
@@ -80,13 +82,14 @@ async function loginUser({ email, password }) {
       id: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
     },
   };
 }
 
 async function getCurrentUser(userId) {
   const result = await db.query(
-    `SELECT id, name, email, created_at
+    `SELECT id, name, email, role, created_at
      FROM users
      WHERE id = $1`,
     [userId]
@@ -101,6 +104,7 @@ async function getCurrentUser(userId) {
     id: user.id,
     name: user.name,
     email: user.email,
+    role: user.role,
     createdAt: user.created_at instanceof Date ? user.created_at.toISOString() : user.created_at,
   };
 }

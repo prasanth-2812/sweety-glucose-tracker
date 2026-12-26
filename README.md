@@ -2,11 +2,11 @@
 
 Sweety is a full-stack web application that will allow diabetes patients to securely record up to four blood glucose readings per day and view daily, month-to-date, and previous-month reports.
 
-This repository is being built incrementally. **Phase 03 (secure user authentication and authorization API)** is currently implemented.
+This repository is being built incrementally. **Phase 04 (glucose readings CRUD, business validation, and user-level authorization)** is currently implemented.
 
 ## Technology Stack
 
-**Implemented (Phases 01–03)**
+**Implemented (Phases 01–04)**
 - **Frontend:** React.js (Vite, JSX), Tailwind CSS v4, React Router, Axios (temporary health-check landing page only)
 - **Backend:** Node.js, Express.js, dotenv, CORS, Helmet, `express-rate-limit`
 - **Database:** PostgreSQL using the `pg` library (parameterized SQL queries)
@@ -14,7 +14,7 @@ This repository is being built incrementally. **Phase 03 (secure user authentica
 - **Backend Testing:** Jest, Supertest
 
 **Planned for upcoming phases**
-- **Readings & Reports API:** CRUD routes, validation, daily/MTD/previous-month reports
+- **Reports API:** daily, month-to-date, and previous-month aggregations
 - **Frontend Screens:** Login, registration, dashboard, reading forms, reports, charts (Recharts)
 - **Frontend Testing:** Vitest and React Testing Library
 
@@ -52,9 +52,12 @@ sweety-glucose-tracker/
 │   │   ├── config/
 │   │   │   ├── db.js
 │   │   │   └── env.js
+│   │   ├── constants/
+│   │   │   └── readingSlots.js
 │   │   ├── controllers/
 │   │   │   ├── authController.js
-│   │   │   └── healthController.js
+│   │   │   ├── healthController.js
+│   │   │   └── readingController.js
 │   │   ├── middleware/
 │   │   │   ├── errorHandler.js
 │   │   │   ├── notFound.js
@@ -62,21 +65,25 @@ sweety-glucose-tracker/
 │   │   │   └── requireAuth.js
 │   │   ├── routes/
 │   │   │   ├── authRoutes.js
-│   │   │   └── healthRoutes.js
+│   │   │   ├── healthRoutes.js
+│   │   │   └── readingRoutes.js
 │   │   ├── services/
-│   │   │   └── authService.js
+│   │   │   ├── authService.js
+│   │   │   └── readingService.js
 │   │   ├── utils/
 │   │   │   ├── dateUtils.js
 │   │   │   ├── jwt.js
 │   │   │   └── readingConstants.js
 │   │   ├── validators/
-│   │   │   └── authValidator.js
+│   │   │   ├── authValidator.js
+│   │   │   └── readingValidator.js
 │   │   ├── app.js
 │   │   └── server.js
 │   ├── tests/
 │   │   ├── auth.test.js
 │   │   ├── database.test.js
 │   │   ├── health.test.js
+│   │   ├── readings.test.js
 │   │   └── testDb.js
 │   ├── .env.example
 │   └── package.json
@@ -87,7 +94,7 @@ sweety-glucose-tracker/
 
 ## Prerequisites
 
-- Node.js 20 or newer (uses `node --watch` for backend development mode)
+- Node.js 20 or newer
 - npm 10 or newer
 - PostgreSQL 13 or newer
 
@@ -103,20 +110,16 @@ npm install
 
 On Windows PowerShell, use `npm.cmd` if script execution policy blocks `npm.ps1`.
 
-## PostgreSQL Database Setup
+## PostgreSQL Setup & Environment
 
-Create the development database (`sweety`) and dedicated test database (`sweety_test`):
+Create the development and test databases:
 
 ```sql
 CREATE DATABASE sweety;
 CREATE DATABASE sweety_test;
 ```
 
-## Environment Configuration
-
-Copy the example environment files and update values locally (real `.env` files are ignored by Git):
-
-**Backend (`server/.env.example` -> `server/.env`)**
+Copy `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env` (real `.env` files are ignored by Git):
 
 ```env
 PORT=5000
@@ -129,119 +132,114 @@ CLIENT_URL=http://localhost:3000
 APP_TIMEZONE=Asia/Kolkata
 ```
 
-**Generating a secure `JWT_SECRET`**
+Generate a secure `JWT_SECRET`:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-The backend refuses to start the HTTP server (`server/src/server.js`) if `JWT_SECRET` is missing, shorter than 32 characters, or uses a placeholder value.
+The backend refuses to start if `JWT_SECRET` is missing, shorter than 32 characters, or uses a placeholder value.
 
-**Frontend (`client/.env.example` -> `client/.env`)**
+## Supported Time Slots
 
-```env
-VITE_API_BASE_URL=http://localhost:5000/api
-```
+| Internal `slot` value | User-facing label | Chronological order |
+| --- | --- | --- |
+| `morning_fasting` | Morning (fasting) | 1 |
+| `after_breakfast` | After breakfast | 2 |
+| `after_lunch` | After lunch | 3 |
+| `after_dinner` | After dinner | 4 |
 
-> **Note on `APP_TIMEZONE`:** `Asia/Kolkata` is a provisional configurable default for calendar-date boundaries. `server/src/config/db.js` configures `pg` to return PostgreSQL `DATE` values (OID `1082`) as raw `YYYY-MM-DD` strings to avoid accidental UTC shifts.
+All definitions, labels, and SQL ordering expressions live in `server/src/constants/readingSlots.js`.
 
-## Authentication Architecture
+## Readings API Endpoints (Protected)
 
-- **Controllers (`authController.js`)**: handle HTTP requests, status codes, `Cache-Control: no-store`, and responses.
-- **Validators (`authValidator.js`)**: validate registration and login inputs before touching the database.
-- **Services (`authService.js`)**: hash/verify passwords with `bcrypt`, execute parameterized SQL queries, enforce unique-email conflict handling (`23505` -> `409`), and issue JWTs.
-- **JWT Helper (`utils/jwt.js`)**: signs and verifies HS256 tokens with consistent issuer (`sweety-api`), audience (`sweety-client`), expiration (`JWT_EXPIRES_IN`), and UUID `sub` claim only (no passwords, hashes, or medical data in token payloads).
-- **Middleware (`requireAuth.js`)**: reads `Authorization: Bearer <token>`, verifies signature/algorithm/issuer/audience/expiration/UUID `sub`, and attaches `req.user = { id }`.
-- **Rate Limiting (`rateLimiter.js`)**: protects login (`10` attempts / `15 min` per IP) and registration (`5` attempts / `1 hour` per IP), returning HTTP `429` when exceeded.
+Every `/api/readings` endpoint requires `Authorization: Bearer <token>`, sets `Cache-Control: no-store`, and scopes all SQL queries strictly to `req.user.id`.
 
-### Password Validation & Hashing
-
-- Minimum `8` characters, maximum `72` UTF-8 bytes (`bcrypt` ignores bytes beyond 72).
-- Passwords are **never** trimmed, lowercased, or logged.
-- Passwords are hashed with `bcrypt` using **12 salt rounds**.
-- Unknown-email logins perform a dummy `bcrypt.compare` against a lazily generated 12-round hash and return the exact same `401` message as an incorrect password.
-
-### Planned Frontend Token Handling
-
-In future frontend phases, the short-lived Bearer token will be kept **in application memory only** and cleared on logout (no `localStorage` persistence). Refreshing the browser will require logging in again under this approach. Refresh tokens and server-side token blacklists are intentionally omitted for this assessment scope.
-
-## Authentication API Endpoints
-
-All authentication responses set `Cache-Control: no-store` and never include `password_hash`.
-
-### `POST /api/auth/register`
-
-Creates a new account (does **not** auto-login).
+### `POST /api/readings`
 
 Request:
 ```json
 {
-  "name": "Example User",
-  "email": "user@example.com",
-  "password": "Example@123"
+  "date": "2026-12-24",
+  "slot": "morning_fasting",
+  "value": 112
 }
 ```
 
 Response (`201 Created`):
 ```json
 {
-  "message": "Account created successfully.",
-  "user": {
-    "id": "generated-user-uuid",
-    "name": "Example User",
-    "email": "user@example.com"
+  "message": "Reading added successfully.",
+  "reading": {
+    "id": "reading-uuid",
+    "date": "2026-12-24",
+    "slot": "morning_fasting",
+    "value": 112,
+    "createdAt": "2026-12-24T06:30:00.000Z",
+    "updatedAt": "2026-12-24T06:30:00.000Z"
   }
 }
 ```
 
-Errors: `400` (validation error, with field details), `409` (`An account with this email already exists.`), `429` (rate limit exceeded).
+### `GET /api/readings`
 
-### `POST /api/auth/login`
+Optional query parameters:
+- `date=YYYY-MM-DD`
+- `startDate=YYYY-MM-DD&endDate=YYYY-MM-DD` (inclusive; cannot be combined with `date`)
 
-Request:
-```json
-{
-  "email": "user@example.com",
-  "password": "Example@123"
-}
-```
+Sorted by `reading_date DESC`, then chronological slot order (`morning_fasting` → `after_breakfast` → `after_lunch` → `after_dinner`).
 
 Response (`200 OK`):
 ```json
 {
-  "message": "Login successful.",
-  "token": "signed-jwt-token",
-  "user": {
-    "id": "user-uuid",
-    "name": "Example User",
-    "email": "user@example.com"
-  }
+  "readings": [],
+  "count": 0
 }
 ```
 
-Errors: `400` (validation error), `401` (`Invalid email or password.`), `429` (rate limit exceeded).
+### `GET /api/readings/:id`
 
-### `GET /api/auth/me` (Protected)
+Response (`200 OK`): `{ "reading": { ... } }`  
+Errors: `400` (`Invalid reading ID.`), `404` (`Reading not found.` for missing or other users' readings).
 
-Header: `Authorization: Bearer <token>`
+### `PUT /api/readings/:id`
 
-Response (`200 OK`):
-```json
-{
-  "user": {
-    "id": "user-uuid",
-    "name": "Example User",
-    "email": "user@example.com",
-    "createdAt": "2026-12-24T12:00:17.509Z"
-  }
-}
-```
+Full-update semantics: `date`, `slot`, and `value` are all required. Never modifies `id`, `user_id`, or `created_at`; refreshes `updated_at` using PostgreSQL `NOW()`.
 
-Errors: `401` (missing, malformed, expired, invalid token, or deleted user).
+Response (`200 OK`): `{ "message": "Reading updated successfully.", "reading": { ... } }`
 
-## Database Schema & Commands
+### `DELETE /api/readings/:id`
 
-See `server/database/migrations/001_initial_schema.sql` for the `users` and `readings` schema (`users.id` → `readings.user_id` with `ON DELETE CASCADE`, `CHECK` constraints for glucose `40`–`600` and the four valid slots, and `UNIQUE (user_id, reading_date, slot)`).
+Response (`200 OK`): `{ "message": "Reading deleted successfully." }`
+
+## Validation Rules & Conflict Precedence
+
+- **Glucose value (`value`):** required JSON finite integer between `40` and `600` inclusive (no string/boolean coercion, no rounding). The future frontend must convert valid numeric form inputs to a JSON number before submitting.
+  - Missing: `Please enter a glucose value.`
+  - Invalid: `Value must be between 40 and 600 mg/dl.`
+- **Date (`date`):** required exact `YYYY-MM-DD` real calendar date (leap-year aware), not later than today in `APP_TIMEZONE` (`Asia/Kolkata` default). `pg` returns `DATE` (OID `1082`) as raw `YYYY-MM-DD` strings to avoid UTC shifts.
+  - Missing: `Please select a date.`
+  - Invalid: `Please enter a valid date.`
+  - Future: `Date cannot be in the future.`
+- **Slot (`slot`):** required exact match to one of the four allowed identifiers.
+  - Missing: `Please select a time slot.`
+  - Invalid: `Please select a valid time slot.`
+- **Unexpected fields:** rejected with `400` (clients cannot supply `userId`, `user_id`, `id`, or timestamps).
+- **Daily capacity & duplicate constraint (`409 Conflict`):**
+  - PostgreSQL enforces `CHECK (slot IN (...))` and `UNIQUE (user_id, reading_date, slot)`, guaranteeing at most four readings per user per day even under concurrent requests.
+  - **Conflict-message precedence:** when a target date already has four readings (excluding the current reading during edits), the API returns `"You can add only 4 readings per day."` even if the chosen slot is also occupied. On a date with fewer than four readings, a duplicate slot returns `"You already have a/an <Slot Label> reading for this date."` (e.g., `"You already have an After lunch reading for this date."`).
+  - Race conditions that hit PostgreSQL `23505` (`uq_readings_user_date_slot`) re-query committed state to return the matching friendly `409` message.
+
+## Authentication API Summary
+
+All auth responses set `Cache-Control: no-store` and never return `password_hash`:
+- `POST /api/auth/register` (`5 / 1 hr` rate limit) → `201`, no auto-login
+- `POST /api/auth/login` (`10 / 15 min` rate limit) → `200`, returns HS256 JWT (`sub`: UUID only) + safe user profile
+- `GET /api/auth/me` (protected) → `200`, current user profile
+
+Passwords require `8`+ chars and `≤ 72` UTF-8 bytes, hashed with `bcrypt` (12 rounds). Planned frontend auth will store the Bearer token in memory only (cleared on logout; refresh requires re-login).
+
+## Database & Demo Commands
 
 Run from `server/`:
 
@@ -251,13 +249,7 @@ npm run db:migrate   # apply pending SQL migrations transactionally
 npm run db:seed      # insert local demo user and synthetic readings (non-production only)
 ```
 
-### Demo Credentials (Local Development Only)
-
-- **Name:** Sweety Demo
-- **Email:** `demo@sweety.example`
-- **Password:** `SweetyDemo@123`
-
-> For local demonstration only. Do not use in production or treat synthetic readings as medical advice. The seed script refuses to run when `NODE_ENV=production`.
+Local demo credentials (`demo@sweety.example` / `SweetyDemo@123`) are for local demonstration only.
 
 ## Running the Application
 
@@ -283,33 +275,34 @@ npm run build     # production build
 Run from `server/`:
 
 ```bash
-npm test          # app health tests (no DB or real JWT_SECRET required)
-npm run test:db   # PostgreSQL schema constraint tests (sweety_test only)
-npm run test:auth # auth & JWT integration tests (sweety_test only)
+npm test              # app health tests (no DB or real JWT_SECRET required)
+npm run test:db       # PostgreSQL schema constraint tests (sweety_test only)
+npm run test:auth     # authentication integration tests (sweety_test only)
+npm run test:readings # readings CRUD & authorization tests (sweety_test only)
 ```
 
-Both `test:db` and `test:auth` share `server/tests/testDb.js`, which refuses to run against any database other than `sweety_test` or matching `DATABASE_URL`.
+All database-dependent suites reuse `server/tests/testDb.js`, which refuses to run against any database other than `sweety_test` or matching `DATABASE_URL`.
 
-## Security Assumptions and Limitations
+## Assumptions and Limitations
 
-- **HTTPS required in production** to protect credentials and Bearer tokens in transit.
-- **Stateless JWT logout:** client-side logout discards the token in memory; an already-issued JWT remains valid until expiration (`JWT_EXPIRES_IN`) because there is no server-side revocation list or refresh-token flow in this scope.
-- **In-memory rate limiting:** `express-rate-limit` uses the default memory store (suitable for a single server process). `trust proxy` is intentionally left disabled until deployment behind a known reverse proxy.
-- **No regulatory compliance claim:** this project is a technical assessment demo and does not claim HIPAA, GDPR, or clinical/medical device compliance.
-- **JSON body limit:** request bodies are capped at `10kb`.
+- **Unpaginated list endpoint:** `GET /api/readings` currently returns all matching readings for the authenticated user without pagination (planned as an optional later enhancement).
+- **Timezone:** `APP_TIMEZONE` defaults to `Asia/Kolkata` and governs "today" for future-date validation.
+- **HTTPS required in production** to protect credentials and tokens in transit.
+- **Stateless JWT logout:** no refresh tokens or server-side token blacklist in this scope.
+- **No regulatory compliance claim:** this project is a technical assessment demo.
 
 ## Current Implementation Status
 
-**Completed (Phases 01–03)**
-- Separated `client/` and `server/` structure, Express app/server split, Helmet, origin-scoped CORS, JSON size limit (`10kb`), centralized 404/error middleware
-- PostgreSQL pool (`pg`), `DATE` string parser, migrations (`db:migrate`), idempotent timezone-aware demo seed (`db:seed`), `db:check`
+**Completed (Phases 01–04)**
+- Separated `client/` and `server/` structure, Express app/server split, Helmet, origin-scoped CORS, `10kb` JSON body limit, centralized 404/error middleware
+- PostgreSQL pool (`pg`), raw `DATE` string parser, migrations (`db:migrate`), idempotent demo seed (`db:seed`), `db:check`
 - `GET /api/health` and `GET /api/health/db`
-- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `requireAuth` middleware, HS256 JWT helper, `bcrypt` hashing (12 rounds), rate limiting, startup `JWT_SECRET` validation
-- Tests: `health.test.js`, `database.test.js`, and `auth.test.js`
+- Auth API (`register`, `login`, `me`), `requireAuth` middleware, HS256 JWT helper, `bcrypt` hashing, rate limiting, startup `JWT_SECRET` validation
+- Readings CRUD API (`POST`, `GET`, `GET /:id`, `PUT /:id`, `DELETE /:id`) with strict ownership isolation, calendar/timezone validation, slot ordering, and 4-per-day/duplicate conflict handling
+- Tests: `health.test.js`, `database.test.js`, `auth.test.js`, `readings.test.js`
 - React + Vite + Tailwind CSS v4 baseline with temporary health-check landing page
 
 **Not yet implemented**
-- Blood glucose reading CRUD APIs and `APP_TIMEZONE` future-date validation
 - Daily, month-to-date, and previous-month report APIs and charts
 - Frontend login, registration, dashboard, reading forms, and report screens
 - Frontend test suite (Vitest and React Testing Library)

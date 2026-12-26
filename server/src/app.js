@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const env = require('./config/env');
 const healthRoutes = require('./routes/healthRoutes');
 const createAuthRouter = require('./routes/authRoutes');
+const createReadingRouter = require('./routes/readingRoutes');
 const notFound = require('./middleware/notFound');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -21,6 +22,7 @@ function createApp(options = {}) {
 
   app.use('/api/health', healthRoutes);
   app.use('/api/auth', createAuthRouter(options));
+  app.use('/api/readings', createReadingRouter({ now: options.now, timezone: options.timezone }));
 
   app.use(notFound);
   app.use(errorHandler);

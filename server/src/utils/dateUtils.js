@@ -1,3 +1,5 @@
+const CALENDAR_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
 function getTodayPartsInTimezone(timezone, referenceDate = new Date()) {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone,
@@ -32,9 +34,35 @@ function formatCalendarDate(year, month, day) {
   return `${paddedYear}-${paddedMonth}-${paddedDay}`;
 }
 
+function getTodayDateInTimezone(timezone, referenceDate = new Date()) {
+  const { year, month, day } = getTodayPartsInTimezone(timezone, referenceDate);
+  return formatCalendarDate(year, month, day);
+}
+
+function isValidCalendarDate(dateString) {
+  if (typeof dateString !== 'string' || !CALENDAR_DATE_REGEX.test(dateString)) {
+    return false;
+  }
+
+  const [year, month, day] = dateString.split('-').map(Number);
+  if (month < 1 || month > 12) {
+    return false;
+  }
+
+  const maxDay = getDaysInMonth(year, month);
+  return day >= 1 && day <= maxDay;
+}
+
+function isFutureDate(dateString, timezone, referenceDate = new Date()) {
+  return dateString > getTodayDateInTimezone(timezone, referenceDate);
+}
+
 module.exports = {
   getTodayPartsInTimezone,
   getDaysInMonth,
   getPreviousMonth,
   formatCalendarDate,
+  getTodayDateInTimezone,
+  isValidCalendarDate,
+  isFutureDate,
 };

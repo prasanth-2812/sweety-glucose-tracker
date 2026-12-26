@@ -7,11 +7,15 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "jest --testPathIgnorePatterns=database\\.test\\.js --testPathIgnorePatterns=auth\\.test\\.js --testPathIgnorePatterns=readings\\.test\\.js --testPathIgnorePatterns=reports\\.test\\.js",
+    "worker": "node src/worker.js",
+    "test": "jest --testPathIgnorePatterns=database\\.test\\.js --testPathIgnorePatterns=auth\\.test\\.js --testPathIgnorePatterns=readings\\.test\\.js --testPathIgnorePatterns=reports\\.test\\.js --testPathIgnorePatterns=reminders\\.test\\.js --testPathIgnorePatterns=doctor\\.test\\.js",
     "test:db": "jest tests/database.test.js --runInBand",
     "test:auth": "jest tests/auth.test.js --runInBand",
     "test:readings": "jest tests/readings.test.js --runInBand",
     "test:reports": "jest tests/reports.test.js --runInBand",
+    "test:cache": "jest tests/reportCache.test.js --runInBand",
+    "test:reminders": "jest tests/reminders.test.js --runInBand",
+    "test:doctor": "jest tests/doctor.test.js --runInBand",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
     "db:check": "node -e \"const db = require('./src/config/db'); db.checkConnection().then(() => console.log('Database connection OK')).catch((err) => { console.error('Database connection failed:', err.code || err.name); process.exitCode = 1; }).finally(() => db.closePool());\""
@@ -21,11 +25,13 @@
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
+    "bullmq": "^6.9.2",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1"
   },

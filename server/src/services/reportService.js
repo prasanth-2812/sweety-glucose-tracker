@@ -1,4 +1,5 @@
 const db = require('../config/db');
+const { getCachedReport, setCachedReport } = require('./reportCacheService');
 const {
   READING_SLOTS,
   READING_SLOT_LABELS,
@@ -57,6 +58,11 @@ async function getRangeSummary(userId, startDate, endDate) {
 }
 
 async function getDailyReport(userId, date) {
+  const cached = await getCachedReport(userId, 'daily', date);
+  if (cached.hit) {
+    return cached.data;
+  }
+
   const [summary, readingsResult] = await Promise.all([
     getRangeSummary(userId, date, date),
     db.query(
@@ -78,13 +84,16 @@ async function getDailyReport(userId, date) {
     reading: readingsBySlot.get(slot) || null,
   }));
 
-  return {
+  const report = {
     date,
     startDate: date,
     endDate: date,
     summary,
     slots,
   };
+
+  await setCachedReport(userId, cached.version, 'daily', date, report);
+  return report;
 }
 
 function buildDateRange(startDate, endDate) {
@@ -145,6 +154,11 @@ async function getDailySeries(userId, startDate, endDate) {
 }
 
 async function getMonthToDateReport(userId, referenceDate) {
+  const cached = await getCachedReport(userId, 'month_to_date', referenceDate);
+  if (cached.hit) {
+    return cached.data;
+  }
+
   const [year, month] = referenceDate.split('-').map(Number);
   const startDate = formatCalendarDate(year, month, 1);
   const endDate = referenceDate;
@@ -153,15 +167,23 @@ async function getMonthToDateReport(userId, referenceDate) {
     getDailySeries(userId, startDate, endDate),
   ]);
 
-  return {
+  const report = {
     startDate,
     endDate,
     summary,
     dailySeries,
   };
+
+  await setCachedReport(userId, cached.version, 'month_to_date', referenceDate, report);
+  return report;
 }
 
 async function getPreviousMonthReport(userId, referenceDate) {
+  const cached = await getCachedReport(userId, 'monthly', referenceDate);
+  if (cached.hit) {
+    return cached.data;
+  }
+
   const [year, month] = referenceDate.split('-').map(Number);
   const previous = getPreviousMonth(year, month);
   const lastDay = getDaysInMonth(previous.year, previous.month);
@@ -173,12 +195,15 @@ async function getPreviousMonthReport(userId, referenceDate) {
     getDailySeries(userId, startDate, endDate),
   ]);
 
-  return {
+  const report = {
     startDate,
     endDate,
     summary,
     dailySeries,
   };
+
+  await setCachedReport(userId, cached.version, 'monthly', referenceDate, report);
+  return report;
 }
 
 module.exports = {

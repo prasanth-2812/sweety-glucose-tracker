@@ -10,6 +10,13 @@ const PLACEHOLDER_SECRET_PATTERNS = [
   /^secret$/i,
 ];
 
+function parseBoolean(value, fallback = false) {
+  if (value === undefined || value === null || value === '') {
+    return fallback;
+  }
+  return String(value).trim().toLowerCase() === 'true';
+}
+
 const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -19,6 +26,10 @@ const env = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:3000',
   appTimezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
+  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
+  redisEnabled: parseBoolean(process.env.REDIS_ENABLED, false),
+  reportCacheTtl: Math.max(1, Number(process.env.REPORT_CACHE_TTL) || 300),
+  reminderQueueName: process.env.REMINDER_QUEUE_NAME || 'sweety-reminders',
 };
 
 function validateAuthConfig(config = env) {

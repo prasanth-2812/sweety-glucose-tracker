@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const { createHttpError } = require('./authService');
+const { invalidateUserReports } = require('./reportCacheService');
 const {
   READING_SLOT_ORDER_SQL,
   MAX_READINGS_PER_DAY,
@@ -66,7 +67,9 @@ async function createReading(userId, { date, slot, value }) {
       [userId, date, slot, value]
     );
 
-    return formatReading(result.rows[0]);
+    const reading = formatReading(result.rows[0]);
+    await invalidateUserReports(userId);
+    return reading;
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'uq_readings_user_date_slot') {
       const conflictError = await resolveConflictError(userId, date, slot);
@@ -188,7 +191,9 @@ async function updateReading(userId, readingId, { date, slot, value }) {
       throw createHttpError(404, READING_NOT_FOUND_MESSAGE);
     }
 
-    return formatReading(result.rows[0]);
+    const reading = formatReading(result.rows[0]);
+    await invalidateUserReports(userId);
+    return reading;
   } catch (error) {
     if (error.code === '23505' && error.constraint === 'uq_readings_user_date_slot') {
       const conflictError = await resolveConflictError(userId, date, slot, readingId);
@@ -209,6 +214,8 @@ async function deleteReading(userId, readingId) {
   if (result.rowCount === 0) {
     throw createHttpError(404, READING_NOT_FOUND_MESSAGE);
   }
+
+  await invalidateUserReports(userId);
 }
 
 module.exports = {

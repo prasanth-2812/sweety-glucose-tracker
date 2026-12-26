@@ -1,6 +1,8 @@
 const env = require('./config/env');
 const { validateAuthConfig } = require('./config/env');
 const { closePool } = require('./config/db');
+const { closeRedis } = require('./config/redis');
+const { closeReminderQueue } = require('./services/reminderQueue');
 const app = require('./app');
 
 try {
@@ -18,7 +20,7 @@ async function shutdown(signal) {
   console.log(`Received ${signal}. Shutting down gracefully...`);
   server.close(async () => {
     try {
-      await closePool();
+      await Promise.allSettled([closeReminderQueue(), closeRedis(), closePool()]);
     } finally {
       process.exit(0);
     }

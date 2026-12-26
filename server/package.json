@@ -7,10 +7,11 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "jest --testPathIgnorePatterns=database\\.test\\.js --testPathIgnorePatterns=auth\\.test\\.js --testPathIgnorePatterns=readings\\.test\\.js",
+    "test": "jest --testPathIgnorePatterns=database\\.test\\.js --testPathIgnorePatterns=auth\\.test\\.js --testPathIgnorePatterns=readings\\.test\\.js --testPathIgnorePatterns=reports\\.test\\.js",
     "test:db": "jest tests/database.test.js --runInBand",
     "test:auth": "jest tests/auth.test.js --runInBand",
     "test:readings": "jest tests/readings.test.js --runInBand",
+    "test:reports": "jest tests/reports.test.js --runInBand",
     "db:migrate": "node database/migrate.js",
     "db:seed": "node database/seed.js",
     "db:check": "node -e \"const db = require('./src/config/db'); db.checkConnection().then(() => console.log('Database connection OK')).catch((err) => { console.error('Database connection failed:', err.code || err.name); process.exitCode = 1; }).finally(() => db.closePool());\""

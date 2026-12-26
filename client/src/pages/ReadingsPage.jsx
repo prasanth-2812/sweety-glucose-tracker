@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Filter, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Filter, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { getSlotLabel } from '../constants/readingSlots';
 import {
   createReading,
@@ -17,6 +17,8 @@ import EmptyState from '../components/EmptyState';
 import ReadingForm from '../components/ReadingForm';
 import ConfirmDialog from '../components/ConfirmDialog';
 
+const PAGE_SIZE = 20;
+
 function ReadingsPage() {
   const today = getTodayDateString();
 
@@ -25,10 +27,16 @@ function ReadingsPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [appliedFilters, setAppliedFilters] = useState({});
+  const [page, setPage] = useState(1);
   const [filterError, setFilterError] = useState('');
 
   const [readings, setReadings] = useState([]);
-  const [count, setCount] = useState(0);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: PAGE_SIZE,
+    totalCount: 0,
+    totalPages: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
@@ -41,14 +49,26 @@ function ReadingsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
-  const fetchReadings = useCallback(async (filters, signal) => {
+  const fetchReadings = useCallback(async (filters, targetPage, signal) => {
     setLoading(true);
     setError('');
 
     try {
-      const data = await listReadings(filters, signal);
+      const data = await listReadings(
+        { ...filters, page: targetPage, limit: PAGE_SIZE },
+        signal
+      );
       setReadings(data.readings);
-      setCount(data.count);
+      if (data.pagination) {
+        setPagination(data.pagination);
+      } else {
+        setPagination({
+          page: 1,
+          limit: PAGE_SIZE,
+          totalCount: data.count,
+          totalPages: data.count > 0 ? 1 : 0,
+        });
+      }
     } catch (err) {
       if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
         return;
@@ -63,12 +83,12 @@ function ReadingsPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchReadings(appliedFilters, controller.signal);
+    fetchReadings(appliedFilters, page, controller.signal);
 
     return () => {
       controller.abort();
     };
-  }, [appliedFilters, fetchReadings]);
+  }, [appliedFilters, page, fetchReadings]);
 
   function handleApplyFilters(event) {
     event.preventDefault();
@@ -79,6 +99,7 @@ function ReadingsPage() {
         setFilterError('Please select a date to filter.');
         return;
       }
+      setPage(1);
       setAppliedFilters({ date: singleDate });
       return;
     }
@@ -92,10 +113,12 @@ function ReadingsPage() {
         setFilterError('Start date cannot be later than end date.');
         return;
       }
+      setPage(1);
       setAppliedFilters({ startDate, endDate });
       return;
     }
 
+    setPage(1);
     setAppliedFilters({});
   }
 
@@ -105,6 +128,7 @@ function ReadingsPage() {
     setStartDate('');
     setEndDate('');
     setFilterError('');
+    setPage(1);
     setAppliedFilters({});
   }
 
@@ -118,7 +142,7 @@ function ReadingsPage() {
     }
 
     setFormState({ open: false, mode: 'create', reading: null });
-    await fetchReadings(appliedFilters);
+    await fetchReadings(appliedFilters, page);
   }
 
   async function handleConfirmDelete() {
@@ -129,7 +153,13 @@ function ReadingsPage() {
       await deleteReading(deleteTarget.id);
       setDeleteTarget(null);
       setNotice({ variant: 'success', message: 'Reading deleted successfully.' });
-      await fetchReadings(appliedFilters);
+
+      const nextPage = readings.length === 1 && page > 1 ? page - 1 : page;
+      if (nextPage !== page) {
+        setPage(nextPage);
+      } else {
+        await fetchReadings(appliedFilters, page);
+      }
     } catch (err) {
       setNotice({
         variant: 'error',
@@ -141,13 +171,22 @@ function ReadingsPage() {
     }
   }
 
+  const totalCount = pagination.totalCount;
+  const totalPages = pagination.totalPages;
+  const rangeStart = totalCount === 0 ? 0 : (pagination.page - 1) * pagination.limit + 1;
+  const rangeEnd = totalCount === 0 ? 0 : rangeStart + readings.length - 1;
+
   return (
     <div className="space-y-6">
       <section className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-ink">All readings</h1>
           <p className="mt-0.5 text-sm text-ink/65">
-            {loading ? 'Loading records…' : `${count} reading${count === 1 ? '' : 's'} found`}
+            {loading
+              ? 'Loading records…'
+              : totalCount === 0
+                ? '0 readings found'
+                : `Showing ${rangeStart}–${rangeEnd} of ${totalCount} reading${totalCount === 1 ? '' : 's'}`}
           </p>
         </div>
         <Button onClick={() => setFormState({ open: true, mode: 'create', reading: null })}>
@@ -182,6 +221,7 @@ function ReadingsPage() {
                   setFilterMode(option.id);
                   setFilterError('');
                   if (option.id === 'all') {
+                    setPage(1);
                     setAppliedFilters({});
                   }
                 }}
@@ -273,7 +313,7 @@ function ReadingsPage() {
       {loading && <LoadingState message="Loading readings history…" />}
 
       {!loading && error && (
-        <ErrorState message={error} onRetry={() => fetchReadings(appliedFilters)} />
+        <ErrorState message={error} onRetry={() => fetchReadings(appliedFilters, page)} />
       )}
 
       {!loading && !error && readings.length === 0 && (
@@ -410,6 +450,38 @@ function ReadingsPage() {
               </li>
             ))}
           </ul>
+
+          {totalPages > 1 && (
+            <nav
+              aria-label="Readings pagination"
+              className="flex flex-col items-center justify-between gap-3 rounded-xl border border-ink/10 bg-white px-5 py-3.5 shadow-xs sm:flex-row"
+            >
+              <p className="text-xs text-ink/65">
+                Page <span className="font-semibold text-ink">{pagination.page}</span> of{' '}
+                <span className="font-semibold text-ink">{totalPages}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.page <= 1}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  Previous
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagination.page >= totalPages}
+                  onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                >
+                  Next
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </nav>
+          )}
         </>
       )}
 

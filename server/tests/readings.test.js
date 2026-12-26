@@ -354,6 +354,13 @@ describe('Readings API (sweety_test)', () => {
         'date=2026-12-01&startDate=2026-12-01&endDate=2026-12-10',
         'date=2026-12-01&date=2026-12-02',
         'slot=morning_fasting',
+        'page=0',
+        'page=-1',
+        'page=1.5',
+        'page=abc',
+        'limit=0',
+        'limit=101',
+        'limit=2.5',
       ];
 
       for (const qs of badQueries) {
@@ -362,6 +369,73 @@ describe('Readings API (sweety_test)', () => {
           .set('Authorization', `Bearer ${userA.token}`);
         expect(res.status).toBe(400);
       }
+    });
+
+    it('supports pagination with filters, chronological order, defaults, and user isolation', async () => {
+      // Seed 5 readings for userA across 2 dates + 1 for userB (must never leak)
+      await addReading(userA.token, { date: '2026-12-18', slot: 'morning_fasting', value: 90 });
+      await addReading(userA.token, { date: '2026-12-18', slot: 'after_lunch', value: 120 });
+      await addReading(userA.token, { date: '2026-12-19', slot: 'morning_fasting', value: 95 });
+      await addReading(userA.token, { date: '2026-12-19', slot: 'after_breakfast', value: 130 });
+      await addReading(userA.token, { date: '2026-12-19', slot: 'after_dinner', value: 125 });
+      await addReading(userB.token, { date: '2026-12-19', slot: 'morning_fasting', value: 180 });
+
+      const page1 = await request(app)
+        .get('/api/readings?page=1&limit=2')
+        .set('Authorization', `Bearer ${userA.token}`);
+      expect(page1.status).toBe(200);
+      expect(page1.body.count).toBe(2);
+      expect(page1.body.pagination).toEqual({
+        page: 1,
+        limit: 2,
+        totalCount: 5,
+        totalPages: 3,
+      });
+      expect(page1.body.readings.map((r) => `${r.date}:${r.slot}`)).toEqual([
+        '2026-12-19:morning_fasting',
+        '2026-12-19:after_breakfast',
+      ]);
+
+      const page3 = await request(app)
+        .get('/api/readings?page=3&limit=2')
+        .set('Authorization', `Bearer ${userA.token}`);
+      expect(page3.status).toBe(200);
+      expect(page3.body.count).toBe(1);
+      expect(page3.body.readings.map((r) => `${r.date}:${r.slot}`)).toEqual([
+        '2026-12-18:after_lunch',
+      ]);
+
+      // Default page size of 20 when only page is provided
+      const defaultLimit = await request(app)
+        .get('/api/readings?page=1')
+        .set('Authorization', `Bearer ${userA.token}`);
+      expect(defaultLimit.status).toBe(200);
+      expect(defaultLimit.body.pagination).toEqual({
+        page: 1,
+        limit: 20,
+        totalCount: 5,
+        totalPages: 1,
+      });
+
+      // Combined with date-range filter
+      const filtered = await request(app)
+        .get('/api/readings?startDate=2026-12-19&endDate=2026-12-19&page=1&limit=2')
+        .set('Authorization', `Bearer ${userA.token}`);
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.pagination).toEqual({
+        page: 1,
+        limit: 2,
+        totalCount: 3,
+        totalPages: 2,
+      });
+
+      // Backward compatibility: unpaginated request omits pagination object
+      const unpaginated = await request(app)
+        .get('/api/readings')
+        .set('Authorization', `Bearer ${userA.token}`);
+      expect(unpaginated.status).toBe(200);
+      expect(unpaginated.body.count).toBe(5);
+      expect(unpaginated.body.pagination).toBeUndefined();
     });
   });
 

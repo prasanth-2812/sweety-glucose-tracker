@@ -116,6 +116,7 @@ describe('Reports API (sweety_test)', () => {
       startDate: '2026-12-01',
       endDate: '2026-12-20',
       summary: { highest: null, lowest: null, average: null, count: 0 },
+      dailySeries: [],
     });
 
     const monthly = await request(app)
@@ -126,6 +127,7 @@ describe('Reports API (sweety_test)', () => {
       startDate: '2026-11-01',
       endDate: '2026-11-30',
       summary: { highest: null, lowest: null, average: null, count: 0 },
+      dailySeries: [],
     });
   });
 
@@ -174,16 +176,19 @@ describe('Reports API (sweety_test)', () => {
       .set('Authorization', `Bearer ${userA.token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      startDate: '2026-12-01',
-      endDate: '2026-12-24',
-      summary: {
-        highest: 200,
-        lowest: 100,
-        average: 175,
-        count: 4,
-      },
+    expect(res.body.startDate).toBe('2026-12-01');
+    expect(res.body.endDate).toBe('2026-12-24');
+    expect(res.body.summary).toEqual({
+      highest: 200,
+      lowest: 100,
+      average: 175,
+      count: 4,
     });
+    expect(res.body.dailySeries).toHaveLength(24);
+    expect(res.body.dailySeries[0]).toEqual({ date: '2026-12-01', average: 100, count: 1 });
+    expect(res.body.dailySeries[1]).toEqual({ date: '2026-12-02', average: null, count: 0 });
+    expect(res.body.dailySeries[9]).toEqual({ date: '2026-12-10', average: 200, count: 2 });
+    expect(res.body.dailySeries[23]).toEqual({ date: '2026-12-24', average: 200, count: 1 });
   });
 
   it('handles January-to-December year transition and leap-year February', async () => {
@@ -195,16 +200,18 @@ describe('Reports API (sweety_test)', () => {
       .get('/api/reports/monthly?date=2026-01-15')
       .set('Authorization', `Bearer ${userA.token}`);
     expect(janRes.status).toBe(200);
-    expect(janRes.body).toEqual({
-      startDate: '2025-12-01',
-      endDate: '2025-12-31',
-      summary: {
-        highest: 121,
-        lowest: 90,
-        average: 105.5,
-        count: 2,
-      },
+    expect(janRes.body.startDate).toBe('2025-12-01');
+    expect(janRes.body.endDate).toBe('2025-12-31');
+    expect(janRes.body.summary).toEqual({
+      highest: 121,
+      lowest: 90,
+      average: 105.5,
+      count: 2,
     });
+    expect(janRes.body.dailySeries).toHaveLength(31);
+    expect(janRes.body.dailySeries[0].average).toBe(90);
+    expect(janRes.body.dailySeries[15].average).toBeNull();
+    expect(janRes.body.dailySeries[30].average).toBe(121);
 
     await seedReading(userA.user.id, '2024-02-01', 'morning_fasting', 92);
     await seedReading(userA.user.id, '2024-02-29', 'after_lunch', 150);
@@ -213,16 +220,16 @@ describe('Reports API (sweety_test)', () => {
       .get('/api/reports/monthly?date=2024-03-10')
       .set('Authorization', `Bearer ${userA.token}`);
     expect(leapRes.status).toBe(200);
-    expect(leapRes.body).toEqual({
-      startDate: '2024-02-01',
-      endDate: '2024-02-29',
-      summary: {
-        highest: 150,
-        lowest: 92,
-        average: 121,
-        count: 2,
-      },
+    expect(leapRes.body.startDate).toBe('2024-02-01');
+    expect(leapRes.body.endDate).toBe('2024-02-29');
+    expect(leapRes.body.summary).toEqual({
+      highest: 150,
+      lowest: 92,
+      average: 121,
+      count: 2,
     });
+    expect(leapRes.body.dailySeries).toHaveLength(29);
+    expect(leapRes.body.dailySeries[28]).toEqual({ date: '2024-02-29', average: 150, count: 1 });
   });
 
   it('defaults omitted date to APP_TIMEZONE today and rejects invalid/future dates', async () => {

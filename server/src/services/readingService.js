@@ -88,10 +88,48 @@ async function listReadings(userId, filters = {}) {
     conditions.push(`reading_date BETWEEN $${params.length - 1} AND $${params.length}`);
   }
 
+  const whereClause = conditions.join(' AND ');
+
+  if (filters.pagination) {
+    const { page, limit } = filters.pagination;
+    const offset = (page - 1) * limit;
+
+    const countResult = await db.query(
+      `SELECT COUNT(*)::int AS total_count
+       FROM readings
+       WHERE ${whereClause}`,
+      params
+    );
+    const totalCount = Number(countResult.rows[0].total_count) || 0;
+    const totalPages = totalCount === 0 ? 0 : Math.ceil(totalCount / limit);
+
+    const dataParams = [...params, limit, offset];
+    const result = await db.query(
+      `SELECT id, reading_date, slot, value, created_at, updated_at
+       FROM readings
+       WHERE ${whereClause}
+       ORDER BY reading_date DESC, ${READING_SLOT_ORDER_SQL} ASC
+       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}`,
+      dataParams
+    );
+
+    const readings = result.rows.map(formatReading);
+    return {
+      readings,
+      count: readings.length,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages,
+      },
+    };
+  }
+
   const result = await db.query(
     `SELECT id, reading_date, slot, value, created_at, updated_at
      FROM readings
-     WHERE ${conditions.join(' AND ')}
+     WHERE ${whereClause}
      ORDER BY reading_date DESC, ${READING_SLOT_ORDER_SQL} ASC`,
     params
   );

@@ -9,6 +9,13 @@ export async function listReadings(params = {}, signal) {
     query.endDate = params.endDate;
   }
 
+  if (params.page !== undefined) {
+    query.page = params.page;
+  }
+  if (params.limit !== undefined) {
+    query.limit = params.limit;
+  }
+
   const response = await api.get('/readings', { params: query, signal });
   return response.data;
 }

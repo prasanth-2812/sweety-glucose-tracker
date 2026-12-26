@@ -16,6 +16,7 @@ import StatCard from '../components/StatCard';
 import LoadingState from '../components/LoadingState';
 import ErrorState from '../components/ErrorState';
 import EmptyState from '../components/EmptyState';
+import GlucoseTrendChart from '../components/GlucoseTrendChart';
 
 const REPORT_TABS = [
   { id: 'daily', label: 'Daily' },
@@ -176,6 +177,17 @@ function ReportsPage() {
             <EmptyState
               title="No readings recorded for this period."
               description="Try choosing a different reference date or switch to another report view."
+            />
+          )}
+
+          {activeTab !== 'daily' && summary.count > 0 && Array.isArray(report.dailySeries) && (
+            <GlucoseTrendChart
+              data={report.dailySeries}
+              title={
+                activeTab === 'mtd'
+                  ? 'Month-to-date daily average trend'
+                  : 'Previous month daily average trend'
+              }
             />
           )}
 

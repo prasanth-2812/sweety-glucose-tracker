@@ -87,16 +87,77 @@ async function getDailyReport(userId, date) {
   };
 }
 
+function buildDateRange(startDate, endDate) {
+  const dates = [];
+  const [startYear, startMonth, startDay] = startDate.split('-').map(Number);
+  const [endYear, endMonth, endDay] = endDate.split('-').map(Number);
+
+  let current = new Date(Date.UTC(startYear, startMonth - 1, startDay));
+  const end = new Date(Date.UTC(endYear, endMonth - 1, endDay));
+
+  while (current <= end) {
+    dates.push(
+      formatCalendarDate(
+        current.getUTCFullYear(),
+        current.getUTCMonth() + 1,
+        current.getUTCDate()
+      )
+    );
+    current.setUTCDate(current.getUTCDate() + 1);
+  }
+
+  return dates;
+}
+
+async function getDailySeries(userId, startDate, endDate) {
+  const { rows } = await db.query(
+    `SELECT
+       reading_date,
+       ROUND(AVG(value), 1)::float8 AS average,
+       COUNT(*)::int AS count
+     FROM readings
+     WHERE user_id = $1
+       AND reading_date BETWEEN $2 AND $3
+     GROUP BY reading_date
+     ORDER BY reading_date ASC`,
+    [userId, startDate, endDate]
+  );
+
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const byDate = new Map(
+    rows.map((row) => [
+      row.reading_date,
+      { average: Number(row.average), count: Number(row.count) },
+    ])
+  );
+
+  return buildDateRange(startDate, endDate).map((date) => {
+    const entry = byDate.get(date);
+    return {
+      date,
+      average: entry ? entry.average : null,
+      count: entry ? entry.count : 0,
+    };
+  });
+}
+
 async function getMonthToDateReport(userId, referenceDate) {
   const [year, month] = referenceDate.split('-').map(Number);
   const startDate = formatCalendarDate(year, month, 1);
   const endDate = referenceDate;
-  const summary = await getRangeSummary(userId, startDate, endDate);
+  const [summary, dailySeries] = await Promise.all([
+    getRangeSummary(userId, startDate, endDate),
+    getDailySeries(userId, startDate, endDate),
+  ]);
 
   return {
     startDate,
     endDate,
     summary,
+    dailySeries,
   };
 }
 
@@ -107,12 +168,16 @@ async function getPreviousMonthReport(userId, referenceDate) {
 
   const startDate = formatCalendarDate(previous.year, previous.month, 1);
   const endDate = formatCalendarDate(previous.year, previous.month, lastDay);
-  const summary = await getRangeSummary(userId, startDate, endDate);
+  const [summary, dailySeries] = await Promise.all([
+    getRangeSummary(userId, startDate, endDate),
+    getDailySeries(userId, startDate, endDate),
+  ]);
 
   return {
     startDate,
     endDate,
     summary,
+    dailySeries,
   };
 }
 

@@ -8,7 +8,10 @@ const { isValidCalendarDate, isFutureDate } = require('../utils/dateUtils');
 const { isValidUuid } = require('../utils/jwt');
 
 const ALLOWED_READING_FIELDS = new Set(['date', 'slot', 'value']);
-const ALLOWED_LIST_QUERY_PARAMS = new Set(['date', 'startDate', 'endDate']);
+const ALLOWED_LIST_QUERY_PARAMS = new Set(['date', 'startDate', 'endDate', 'page', 'limit']);
+const DEFAULT_PAGE_LIMIT = 20;
+const MAX_PAGE_LIMIT = 100;
+const POSITIVE_INT_REGEX = /^[1-9]\d*$/;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -105,10 +108,12 @@ function validateReadingListQuery(query) {
     }
   }
 
-  const { date, startDate, endDate } = input;
+  const { date, startDate, endDate, page, limit } = input;
   const hasDate = date !== undefined;
   const hasStart = startDate !== undefined;
   const hasEnd = endDate !== undefined;
+  const hasPage = page !== undefined;
+  const hasLimit = limit !== undefined;
 
   if (hasDate && (hasStart || hasEnd)) {
     const message = 'Cannot combine "date" with "startDate" or "endDate".';
@@ -145,10 +150,42 @@ function validateReadingListQuery(query) {
     errors.dateRange = 'startDate cannot be later than endDate.';
   }
 
+  let pagination = null;
+  if (hasPage || hasLimit) {
+    let parsedPage = 1;
+    let parsedLimit = DEFAULT_PAGE_LIMIT;
+
+    if (hasPage) {
+      if (typeof page !== 'string' || !POSITIVE_INT_REGEX.test(page)) {
+        errors.page = 'Page must be a positive whole number.';
+      } else {
+        parsedPage = Number(page);
+        if (!Number.isSafeInteger(parsedPage)) {
+          errors.page = 'Page must be a positive whole number.';
+        }
+      }
+    }
+
+    if (hasLimit) {
+      if (typeof limit !== 'string' || !POSITIVE_INT_REGEX.test(limit)) {
+        errors.limit = `Limit must be a whole number between 1 and ${MAX_PAGE_LIMIT}.`;
+      } else {
+        parsedLimit = Number(limit);
+        if (!Number.isSafeInteger(parsedLimit) || parsedLimit > MAX_PAGE_LIMIT) {
+          errors.limit = `Limit must be a whole number between 1 and ${MAX_PAGE_LIMIT}.`;
+        }
+      }
+    }
+
+    if (!errors.page && !errors.limit) {
+      pagination = { page: parsedPage, limit: parsedLimit };
+    }
+  }
+
   const isValid = Object.keys(errors).length === 0;
   return {
     isValid,
-    filters: isValid ? { date, startDate, endDate } : null,
+    filters: isValid ? { date, startDate, endDate, pagination } : null,
     errors,
     message: isValid ? null : Object.values(errors)[0],
   };

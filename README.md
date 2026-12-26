@@ -24,9 +24,9 @@ Built as a Junior Full Stack Developer technical assessment project for **Kenpat
 | Pagination (`GET /api/readings?page=&limit=`) | Backend + Readings History UI (`default=20`, `max=100`, backward-compatible) | Implemented & verified |
 | Recharts Glucose Trend Chart | Responsive daily-average line chart on Reports & Doctor views (gaps on missing dates) | Implemented & verified (live screenshots captured) |
 | Frontend Unit/Component Tests | Vitest + React Testing Library + `@testing-library/user-event` (`13` tests) | Implemented & verified |
-| Docker Compose Support | `db`, `redis`, `server`, `worker`, `client` with health checks & volumes | Config validated (`docker compose config`); **runtime blocked** (Docker Desktop daemon not running) |
-| Redis Report Caching | Versioned O(1) cache keys per user + TTL + atomic `INCR` invalidation + graceful DB fallback (zero `KEYS` command) | Implemented & unit-tested (`3` tests); **live Redis server not installed locally** |
-| BullMQ Background Reminders | Separate `worker.js`, retry/backoff, stable job IDs, DB deduplication, in-app notifications & preferences UI | Implemented & integration-tested against PostgreSQL (`4` tests); **live Redis worker not running locally** |
+| Docker Compose Support | `db`, `redis`, `server`, `worker`, `client` with health checks & volumes | **Implemented & live-verified** (all 5 containers built, healthy, migrations ran, frontend/backend integrated) |
+| Redis Report Caching | Versioned O(1) cache keys per user + TTL + atomic `INCR` invalidation + graceful DB fallback (zero `KEYS` command) | **Implemented & live-verified** (`TTL: 300`, expiration, invalidation `ver1→ver2`, user isolation, & fallback tests) |
+| BullMQ Background Reminders | Separate `worker.js`, retry/backoff, stable job IDs, DB deduplication, in-app notifications & preferences UI | **Implemented & live-verified** (real worker execution, dedup, reading-exists skip, & retry verified in Docker) |
 | Doctor Role & Assigned Patients | RBAC (`patient` / `doctor`), read-only assigned-patient endpoints, search, patient reports & trend chart | Implemented, integration-tested (`5` tests), & browser-verified (screenshots captured) |
 
 ## Technology Stack
@@ -205,7 +205,8 @@ Captured from the live running application via headless Chrome (`playwright-core
 - **In-memory JWT storage:** tokens stay strictly in React memory (`AuthContext` + Axios) and never in `localStorage`. **Refreshing the browser requires signing in again.**
 - **Stateless JWT logout:** discarding the token ends the client session; issued tokens remain valid until `JWT_EXPIRES_IN` expires.
 - **In-app reminders only:** no external email, SMS, or push delivery is performed.
-- **Local runtime blockers:** Redis server and Docker Desktop daemon were not running on the author's machine, so live Redis caching, live BullMQ worker execution, and Docker container startup were not executed end-to-end (configuration, fallback behavior, and unit/DB integration tests passed).
+- **Local runtime verification:** All 5 Docker Compose services (`db`, `redis`, `server`, `worker`, `client`), live Redis report caching/expiration/invalidation/isolation, and live BullMQ job delivery/deduplication/retries were verified end-to-end against running containers.
+- **Note on seed counts:** The local Windows PostgreSQL instance retains the original `155` readings for `demo@sweety.example` (seeded on `2026-12-24`). A fresh `docker compose` seed run on `2026-12-26` populates synthetic readings through that date (`161` readings).
 - **Audits:** Backend production deps (`npm audit --omit=dev`) and frontend prod/dev deps report **`0` vulnerabilities**. Backend dev dependencies report `18 moderate` advisories strictly in Jest's transitive dependency chain.
 - **Timezone:** `APP_TIMEZONE` defaults to `Asia/Kolkata`.
 

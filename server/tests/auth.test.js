@@ -78,6 +78,7 @@ describe('Authentication API (sweety_test)', () => {
         id: expect.any(String),
         name: 'Asha Rao',
         email,
+        role: 'patient',
       });
       expect(response.body.user.password_hash).toBeUndefined();
       expect(response.body.user.passwordHash).toBeUndefined();
@@ -232,6 +233,7 @@ describe('Authentication API (sweety_test)', () => {
         id: reg.body.user.id,
         name: 'Login User',
         email,
+        role: 'patient',
       });
       expect(response.body.user.password_hash).toBeUndefined();
       expect(typeof response.body.token).toBe('string');
@@ -297,6 +299,7 @@ describe('Authentication API (sweety_test)', () => {
         id: loginResponse.body.user.id,
         name: 'Me User',
         email,
+        role: 'patient',
         createdAt: expect.any(String),
       });
       expect(meResponse.body.user.password_hash).toBeUndefined();

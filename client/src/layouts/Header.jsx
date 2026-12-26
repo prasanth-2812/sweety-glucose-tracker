@@ -1,17 +1,23 @@
 import { Menu } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import NotificationBell from '../components/NotificationBell';
 
 const PAGE_TITLES = {
   '/dashboard': 'Dashboard',
   '/readings': 'Readings History',
   '/reports': 'Reports',
+  '/reminders': 'Reminder Preferences',
+  '/doctor': 'Assigned Patients',
 };
 
 function Header({ onOpenMobileMenu }) {
   const { pathname } = useLocation();
   const { user } = useAuth();
-  const title = PAGE_TITLES[pathname] || 'Sweety';
+  const isDoctor = user?.role === 'doctor';
+  const title =
+    PAGE_TITLES[pathname] ||
+    (pathname.startsWith('/doctor/patients/') ? 'Patient Overview' : 'Sweety');
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-ink/10 bg-white px-4 sm:px-6 lg:px-8">
@@ -32,8 +38,11 @@ function Header({ onOpenMobileMenu }) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 rounded-full bg-secondary px-3 py-1.5 text-xs font-medium text-primary">
-        <span className="max-w-[140px] truncate">{user?.name}</span>
+      <div className="flex shrink-0 items-center gap-2.5">
+        {!isDoctor && <NotificationBell />}
+        <div className="flex items-center gap-2 rounded-full bg-secondary px-3 py-1.5 text-xs font-medium text-primary">
+          <span className="max-w-[140px] truncate">{user?.name}</span>
+        </div>
       </div>
     </header>
   );
